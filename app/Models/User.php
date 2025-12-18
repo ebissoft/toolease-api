@@ -10,6 +10,9 @@ use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * @method bool hasPermissionTo(string $permission, string|null $guard = null)
+ */
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
@@ -38,4 +41,3 @@ class User extends Authenticatable
         ];
     }
 }
-

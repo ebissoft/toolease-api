@@ -10,6 +10,9 @@ use Maatwebsite\Excel\Facades\Excel;
 use App\Http\Helpers\Message;
 use Exception;
 
+
+use Spatie\Permission\Traits\HasRoles;
+
 use App\Http\Requests\Masters\ToolsRequest;
 use App\Http\Resources\Masters\ToolsSummaryCollection;
 use App\Http\Resources\Masters\ToolsResource;
@@ -539,6 +542,7 @@ class ToolsController extends Controller
     $user = Auth::user();
     $dept_id = $user->dept_id;
 
+    // return Message::sendSuccess("User Permissions: " . $user->getPermissionsViaRoles());
     try {
       if ($user->hasPermissionTo("create-tools")) {
         // DB::beginTransaction();
@@ -576,6 +580,11 @@ class ToolsController extends Controller
           'user_id' => $user->id,
         ]);
 
+        if(!$request->require_calibration) {
+          $require_calibration = 0;
+        } else {
+          $require_calibration = 1;
+        }
         // Create Tool
         $modelTool = new Tool;
         $modelTool->tool_code         = $request->tool_code;
@@ -584,7 +593,7 @@ class ToolsController extends Controller
         $modelTool->tool_description  = $request->tool_description;
         $modelTool->tool_category_id  = $request->tool_category_id;
         $modelTool->uom               = $request->uom;
-        $modelTool->require_calibration = $request->require_calibration;
+        $modelTool->require_calibration = $require_calibration;
         $modelTool->dop               = $request->dop;
         $modelTool->dor               = $request->dor;
         $modelTool->dept_id           = $dept_id;
