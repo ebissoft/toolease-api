@@ -45,6 +45,8 @@ class AuthController extends Controller
             'users.login_id as login_id',
             'users.email as email',
             'users.mobile as mobile',
+            'users.dept_id',
+            'departments.dept_name as dept_name',
             'model_has_roles.role_id as role_id',
             'roles.name as role_name',
             'stores.id as store_id',
@@ -53,6 +55,7 @@ class AuthController extends Controller
             ->leftJoin('model_has_roles', 'users.id', '=', 'model_has_roles.model_id')
             ->leftJoin('roles', 'model_has_roles.role_id', '=', 'roles.id')
             ->leftJoin('stores', 'users.store_id', '=', 'stores.id')
+            ->leftJoin('departments', 'users.dept_id', '=', 'departments.id')
             ->where('model_has_roles.model_type', 'App\Models\User')
             ->where('users.id', $user->id)
             ->get();
@@ -71,6 +74,8 @@ class AuthController extends Controller
                 'login_id'  => $rec->login_id,
                 'email'     => $rec->email,
                 'mobile'    => $rec->mobile,
+                'dept_id'   => $rec->dept_id,
+                'dept_name' => $rec->dept_name,
                 'role_id'   => $rec->role_id,
                 'role_name' => $rec->role_name,
                 'store_name' => $rec->store_name,
@@ -819,27 +824,10 @@ class AuthController extends Controller
                 return Message::sendError("Permission not found");
             }
 
-            $role->givePermissionTo($permission->name);
-            
-            // Alternatively, you can use the following code to assign permission to role
-            // without using Spatie's built-in methods.
-            // Make sure to uncomment the DB facade at the top of this file.
-            // Also, ensure that the combination of role_id and permission_id is unique in the role_has_permissions table.
-            // You may need to add a unique constraint in the database for this.
-            // This is to prevent duplicate entries if the same permission is assigned multiple times to the same role.
-            // You can handle the duplicate entry error using try-catch block if needed.
-            // $existing = DB::table('role_has_permissions')
-            //     ->where('role_id', $request->role_id)
-            //     ->where('permission_id', $request->permission_id)
-            //     ->first();
-            // if ($existing) {
-            //     return Message::sendError("Permission already assigned to Role");
-            // }        
-
-            // DB::table('role_has_permissions')->insert([
-            //     'role_id'       => $request->role_id,
-            //     'permission_id' => $request->permission_id,
-            // ]);
+            DB::table('role_has_permissions')->insert([
+                'role_id'       => $request->role_id,
+                'permission_id' => $request->permission_id,
+            ]);
 
             return Message::sendSuccess("Permission assigned to Role successfully", [
                 'role'        => $role,

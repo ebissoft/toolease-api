@@ -121,6 +121,7 @@ class ToolTransactionController extends Controller
         'tool_transactions.transaction_date',
         'tool_transactions.transaction_code',
         'tool_transactions.ref_doc_id',
+        'tool_transactions.ref_doc_number',
         'tool_transactions.store_id',
         'stores.store_name',
         'tool_transactions.transaction_type',
@@ -143,6 +144,8 @@ class ToolTransactionController extends Controller
         'tool_transaction_items.tool_transaction_id',
         'tool_transaction_items.tool_id',
         'tools.tool_code',
+        'tools.tool_tag',
+        'tools.tool_description',
         'tools.tool_name',
         'tool_categories.id as category_id',
         'tool_categories.category_code',
@@ -171,6 +174,83 @@ class ToolTransactionController extends Controller
   }
 
   /**
+   * Get a specific issue transaction by ID
+   * Parameter: id  (transaction id)
+   */
+  public function showToolIssueTransfer(int $id)
+  {
+    $user = Auth::user();
+
+    if ($user) {
+      $toolTransaction = ToolTransaction::select(
+        'tool_transactions.id',
+        'tool_transactions.transaction_date',
+        'tool_transactions.transaction_code',
+        'tool_transactions.ref_doc_id',
+        'tool_transactions.ref_doc_number',
+        'tool_transactions.transaction_type',
+        'tool_transactions.status',
+        'tool_transactions.user_id',
+        'tool_transactions.store_id as store_id',
+        'stores.store_name as store_name',
+        'users.name as user_name'
+      )
+        ->leftJoin('stores', 'tool_transactions.store_id', '=', 'stores.id')
+        ->leftJoin('users', 'tool_transactions.user_id', '=', 'users.id')
+        ->where('tool_transactions.deleted_at', null)
+        ->where('tool_transactions.id', $id)
+        ->get();
+
+      if ($toolTransaction->isEmpty()) {
+        return Message::sendError('No Tool Transaction found.');
+      }
+
+      $toolTransactionItems = ToolTransactionItem::select(
+        'tool_transaction_items.id',
+        'tool_transaction_items.tool_transaction_id',
+        'tool_transaction_items.tool_id',
+        'tools.tool_code',
+        'tools.tool_tag',
+        'tools.tool_description',
+        'tool_categories.id as category_id',
+        'tool_categories.category_code',
+        'tool_categories.category_name',
+        'tool_transaction_items.quantity',
+        'tool_transaction_items.uom'
+      )
+        ->leftJoin('tools', 'tool_transaction_items.tool_id', '=', 'tools.id')
+        ->leftJoin('tool_categories', 'tools.tool_category_id', '=', 'tool_categories.id')
+        ->where('tool_transaction_id', $id)
+        ->get();
+
+      if ($toolTransactionItems->isEmpty()) {
+        return Message::sendError('No Tool Transaction Items found.');
+      }
+
+      $storeIssueTo = ToolTransaction::select('stores.store_name as store_to_name')      
+        ->leftJoin('indents', 'indents.id', '=', 'tool_transactions.ref_doc_id')
+        ->leftJoin('stores', 'stores.id', '=', 'indents.store_id')
+        ->where('tool_transactions.id', $id)
+        ->where('indents.id', $toolTransaction[0]->ref_doc_id)
+        ->get();
+
+      if ($storeIssueTo->isEmpty()) {
+        return Message::sendError('No Store Issued To found.');
+      }
+
+      $data = [
+        'tool_transaction' => $toolTransaction,
+        'tool_transaction_items' => $toolTransactionItems,
+        'store_to_name' => $storeIssueTo
+      ];
+
+      return Message::sendSuccess("Record Found:", $data);
+    } else {
+      return Message::forbiddenRequest('You are not authorized to perform this action.');
+    }
+  }
+
+  /**
    * Show items in a tool transaction
    */
   public function showToolTransactionItems(int $transactionId)
@@ -190,9 +270,9 @@ class ToolTransactionController extends Controller
   }
 
   /** 
-   * Create a new tool transaction - Issue, Transfer, Repair, Return,
+   * COPY of Oriaginal Create a new tool transaction - Issue, Transfer, Repair, Return,
    */
-  public function storeToolTransaction(Request $request)
+  public function storeToolTransactionCopy(Request $request)
   {
     $user = Auth::user();
 
@@ -399,13 +479,12 @@ class ToolTransactionController extends Controller
 
             // Update indent item issued quantity and status 
             if ($tranType == 'I' || $tranType == 'T') {
-              $indentItem = IndentItem::where('tool_id', $request[$i]['tool_id'])
-                ->where('indent_id', $refDocId)
+              $indentItem = IndentItem::where('id', $request[$i]['indent_item_id'])
                 ->get();
 
               if ($indentItem->isEmpty()) {
                 DB::rollBack();
-                return Message::sendError("Indent Item not found for tool ID: " . $request[$i]['tool_id']);
+                return Message::sendError("Indent Item not found for indent_item_id: " . $request[$i]['indent_item_id']);
               } else {
                 foreach ($indentItem as $item) {
                   if ($item->quantity < $item->qty_issued + $request[$i]['quantity']) {
@@ -432,11 +511,11 @@ class ToolTransactionController extends Controller
                 'dor'              => Carbon::now(),
                 'user_id'          => $user->id
               ]);
-              if(!$modelToolRepair) {
+              if (!$modelToolRepair) {
                 DB::rollBack();
                 return Message::sendError('Failed to create Tool Repair record.');
               }
-              
+
               // Update status in tool master
               $tool = Tool::where('id', $request[$i]['tool_id'])->get();
               if ($tool->isNotEmpty()) {
@@ -478,6 +557,406 @@ class ToolTransactionController extends Controller
                 }
               }
             }
+          }
+        }
+
+        DB::commit();
+
+        // Create a new TransactionResource for the response
+        $newTtoolTransaction = ToolTransaction::select(
+          'tool_transactions.id',
+          'tool_transactions.transaction_date',
+          'tool_transactions.transaction_code',
+          'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
+          'tool_transactions.store_id',
+          'stores.store_name',
+          'tool_transactions.transaction_type',
+          'tool_transactions.status',
+          'tool_transactions.user_id',
+          'users.name as user_name'
+        )
+          ->leftJoin('stores', 'tool_transactions.store_id', '=', 'stores.id')
+          ->leftJoin('users', 'tool_transactions.user_id', '=', 'users.id')
+          ->where('tool_transactions.id', $toolTransaction->id)
+          ->get();
+
+        return Message::sendSuccess('Tool Transaction created successfully.', ToolTransactionResource::collection($newTtoolTransaction));
+      } catch (\Exception $e) {
+        DB::rollBack();
+        return Message::sendExceptions($e);
+      }
+    } else {
+      return Message::forbiddenRequest('You are not authorized to perform this action.');
+    }
+  }
+
+  /** 
+   * Create a new tool transaction - Issue, Transfer, Repair, Return,
+   */
+  public function storeToolTransaction(Request $request)
+  {
+    $user = Auth::user();
+
+    // --- Check if user is attached to the selected store
+    $modelUserRole = User::select(
+      'users.id',
+      'roles.id as role_id',
+      'roles.name as role',
+    )
+      ->leftJoin('model_has_roles', 'users.id', '=', 'model_has_roles.model_id')
+      ->leftJoin('roles', 'model_has_roles.role_id', '=', 'roles.id')
+      ->where('model_has_roles.model_type', 'App\Models\User')
+      ->where('users.id', $user->id)
+      ->get();
+
+    if ($modelUserRole->isEmpty()) {
+      return Message::sendError("User not found");
+    } else {
+      foreach ($modelUserRole as $role) {
+        $this->userRole = $role->role;
+      }
+    }
+    // return Message::sendSuccess("User Role in ToolTransactionAdd: " . $this->userRole);
+
+    if ($this->userRole != "Administrator") {
+      if ($request[0]['store_id'] != $user->store_id) {
+        return Message::sendError("You are not authorized to make transactions from this store");
+      }
+    }
+    // ---- end check  if user is attached to the selected store
+
+    if ($user && $user->hasPermissionTo('create-tool-transaction')) {
+      try {
+        // Validate the 1st row of request
+        $validator = Validator::make($request->all()[0], [
+          'transaction_type'  => 'required|string|in:I,T,N,X,P',
+          'transaction_date'  => 'required|date',
+          'store_id'          => 'required|integer|min:1',
+          'ref_doc_id'        => 'required|integer|min:1',
+        ]);
+
+        if ($validator->fails()) {
+          return Message::sendError("Validation failed: ", $validator->errors());
+        }
+
+        $arrLen = count($request->all());
+        $transactionType  = $request[0]['transaction_type'];
+        $storeId          = $request[0]['store_id'];
+        $refDocId         = $request[0]['ref_doc_id'];
+        $transactionDate  = $request[0]['transaction_date'];
+        
+        $status = 'Pending';
+        $ref_doc_number    = '';
+
+        // Generate a unique transaction code
+        if ($storeId < 10) {
+          $padStoreId = '00' . $storeId;
+        } else if ($storeId < 100) {
+          $padStoreId = '0' . $storeId;
+        }
+
+        $finyr = FinYear::select('fin_yr')->where('current', 1)->get();
+        $curFinYr = $finyr->isNotEmpty() ? $finyr[0]->fin_yr : null;
+
+        $lastTransaction = ToolTransaction::latest()->where('transaction_type', $transactionType)->first();
+        $lastTransactionSrl = $lastTransaction ? substr($lastTransaction->transaction_code, 8, 6) : '000000';
+        $newTransactionSrl = str_pad((int)substr($lastTransactionSrl, -6) + 1, 6, '0', STR_PAD_LEFT);
+        $newTransactionCode = $padStoreId . $transactionType . $curFinYr . $newTransactionSrl;
+
+        // Create the tool transaction
+        DB::beginTransaction();
+
+        // Create transaction header
+        $toolTransaction = ToolTransaction::create([
+          'transaction_date'   => $transactionDate,
+          'transaction_code'   => $newTransactionCode,
+          'ref_doc_id'         => $refDocId,  // Indent ID, Repair Shop ID
+          'ref_doc_number'     => $ref_doc_number,
+          'store_id'           => $storeId,
+          'transaction_type'   => $transactionType,
+          'status'             => $status,
+          'user_id'            => $user->id
+        ]);
+
+        if (!$toolTransaction) {
+          DB::rollBack();
+          return Message::sendError('Failed to create Tool Transaction Header.');
+        }
+
+        // Create transaction detail
+        for ($i = 1; $i < $arrLen; $i++) {
+          if ($request[$i]['quantity'] > 0) {
+            $toolTransactionItem = ToolTransactionItem::create([
+              'tool_transaction_id' => $toolTransaction->id,
+              'tool_id'             => $request[$i]['tool_id'],
+              'quantity'            => $request[$i]['quantity'],
+              'uom'                 => $request[$i]['uom']
+            ]);
+
+            if (!$toolTransactionItem) {
+              DB::rollBack();
+              return Message::sendError('Failed to create Tool Transaction Item.');
+            }
+
+            $tranType = $request[0]['transaction_type'];
+
+            // Update inventory for each tool in the transaction
+            $inventory = Inventory::where('tool_id', $request[$i]['tool_id'])
+              ->where('store_id', $storeId)
+              ->get();
+            $inventory->each(function ($inv) use ($request, $i) {
+              $inv->quantity -= $request[$i]['quantity'];
+              $inv->save();
+            });
+
+            // Update indent item issued quantity and status 
+            if ($tranType == 'I' || $tranType == 'T') {
+              $indentItem = IndentItem::where('id', $request[$i]['indent_item_id'])
+                ->get();
+
+              if ($indentItem->isEmpty()) {
+                DB::rollBack();
+                return Message::sendError("Indent Item not found for indent_item_id: " . $request[$i]['indent_item_id']);
+              } else {
+                foreach ($indentItem as $item) {
+                  if ($item->quantity < $item->qty_issued + $request[$i]['quantity']) {
+                    DB::rollBack();
+                    return Message::sendError('Quantity issued cannot be greater than quantity requested.');
+                  } else {
+                    if ($item->quantity == $item->qty_issued + $request[$i]['quantity']) {
+                      $item->status = 'Closed';
+                    }
+                    $item->qty_issued += $request[$i]['quantity'];
+                    $item->save();
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        DB::commit();
+
+        // Create a new TransactionResource for the response
+        $newTtoolTransaction = ToolTransaction::select(
+          'tool_transactions.id',
+          'tool_transactions.transaction_date',
+          'tool_transactions.transaction_code',
+          'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
+          'tool_transactions.store_id',
+          'stores.store_name',
+          'tool_transactions.transaction_type',
+          'tool_transactions.status',
+          'tool_transactions.user_id',
+          'users.name as user_name'
+        )
+          ->leftJoin('stores', 'tool_transactions.store_id', '=', 'stores.id')
+          ->leftJoin('users', 'tool_transactions.user_id', '=', 'users.id')
+          ->where('tool_transactions.id', $toolTransaction->id)
+          ->get();
+
+        return Message::sendSuccess('Tool Transaction created successfully.', ToolTransactionResource::collection($newTtoolTransaction));
+      } catch (\Exception $e) {
+        DB::rollBack();
+        return Message::sendExceptions($e);
+      }
+    } else {
+      return Message::forbiddenRequest('You are not authorized to perform this action.');
+    }
+  }
+
+  /** 
+   * Create a new tool transaction - Issue, Transfer, Repair, Return,
+   */
+  public function storeToolIssueTransfer(Request $request)
+  {
+    $user = Auth::user();
+
+    // --- Check if user is attached to the selected store
+    $modelUserRole = User::select(
+      'users.id',
+      'roles.id as role_id',
+      'roles.name as role',
+    )
+      ->leftJoin('model_has_roles', 'users.id', '=', 'model_has_roles.model_id')
+      ->leftJoin('roles', 'model_has_roles.role_id', '=', 'roles.id')
+      ->where('model_has_roles.model_type', 'App\Models\User')
+      ->where('users.id', $user->id)
+      ->get();
+
+    if ($modelUserRole->isEmpty()) {
+      return Message::sendError("User not found");
+    } else {
+      foreach ($modelUserRole as $role) {
+        $this->userRole = $role->role;
+      }
+    }
+    // return Message::sendSuccess("User Role in ToolTransactionAdd: " . $this->userRole);
+
+    if ($this->userRole != "Administrator") {
+      if ($request[0]['store_id'] != $user->store_id) {
+        return Message::sendError("You are not authorized to make transactions from this store");
+      }
+    }
+    // ---- end check  if user is attached to the selected store
+
+    if ($user && $user->hasPermissionTo('create-tool-transaction')) {
+      try {
+        // Validate the 1st row of request
+        $validator = Validator::make($request->all()[0], [
+          'transaction_type'  => 'required|string|in:I,T,N,X,P',
+          'transaction_date'  => 'required|date',
+          'store_id'          => 'required|integer|min:1',
+          'ref_doc_id'        => 'required|integer|min:1',
+        ]);
+
+        if ($validator->fails()) {
+          return Message::sendError("Validation failed: ", $validator->errors());
+        }
+
+        $arrLen = count($request->all());
+        $transactionType  = $request[0]['transaction_type'];
+        $storeId          = $request[0]['store_id'];
+        $refDocId         = $request[0]['ref_doc_id'];
+        $transactionDate  = $request[0]['transaction_date'];
+        $status = 'Pending';
+        $ref_doc_number    = '';
+
+        // Validate inventory for transaction type = 'Issue' OR type = 'Transfer'
+        if ($transactionType == 'I' || $transactionType == 'T') {
+          // Check Issue and Indent stores are different
+          $indent = Indent::select('id', 'store_id', 'indent_number')
+            ->where('id', $refDocId)
+            ->get();
+          if ($indent->isNotEmpty()) {
+            $indentStoreId = $indent[0]->store_id;
+            $ref_doc_number = $indent[0]->indent_number;
+          } else {
+            $indentStoreId = null;
+          }
+
+          if ($indentStoreId == $storeId) {
+            return Message::sendError('You cannot issue to the same store from which indent is made !!!');
+          }
+
+          for ($i = 1; $i < $arrLen; $i++) {
+            $store = Store::select('store_name')
+              ->where('id', $storeId)
+              ->get();
+            $storeName = $store->isNotEmpty() ? $store[0]->store_name : null;
+
+            $tool = Tool::select('tool_code')
+              ->where('id', $request[$i]['tool_id'])
+              ->get();
+            $toolCode = $tool->isNotEmpty() ? $tool[0]->tool_code : null;
+
+            $invAvl = Inventory::select('quantity')
+              ->where('tool_id', $request[$i]['tool_id'])
+              ->where('store_id', $storeId)
+              ->get();
+            if ($invAvl->isNotEmpty()) {
+              foreach ($invAvl as $rec) {
+                $avlQty = $rec->quantity;
+              }
+              // Check if quantity issued is greater than available quantity
+              if ($request[$i]['quantity'] > $avlQty) {
+                return Message::sendError('Quantity issued cannot be greater than quantity available for tool ');
+              }
+            } else {
+              if ($request[$i]['quantity'] > 0) {
+                return Message::sendError('No inventory available in store ' . $storeName . ' for tool ' . $toolCode);
+              }
+            }
+          }
+        }
+
+        // Generate a unique transaction code
+        if ($storeId < 10) {
+          $padStoreId = '00' . $storeId;
+        } else if ($storeId < 100) {
+          $padStoreId = '0' . $storeId;
+        }
+
+        $finyr = FinYear::select('fin_yr')->where('current', 1)->get();
+        $curFinYr = $finyr->isNotEmpty() ? $finyr[0]->fin_yr : null;
+
+        $lastTransaction = ToolTransaction::latest()->where('transaction_type', $transactionType)->first();
+        $lastTransactionSrl = $lastTransaction ? substr($lastTransaction->transaction_code, 8, 6) : '000000';
+        $newTransactionSrl = str_pad((int)substr($lastTransactionSrl, -6) + 1, 6, '0', STR_PAD_LEFT);
+        $newTransactionCode = $padStoreId . $transactionType . $curFinYr . $newTransactionSrl;
+
+        // Create the tool transaction
+        DB::beginTransaction();
+
+        // Create transaction header
+        $toolTransaction = ToolTransaction::create([
+          'transaction_date'   => $transactionDate,
+          'transaction_code'   => $newTransactionCode,
+          'ref_doc_id'         => $refDocId,  // Indent ID, Repair Shop ID
+          'ref_doc_number'     => $ref_doc_number,
+          'store_id'           => $storeId,
+          'transaction_type'   => $transactionType,
+          'status'             => $status,
+          'user_id'            => $user->id
+        ]);
+
+        if (!$toolTransaction) {
+          DB::rollBack();
+          return Message::sendError('Failed to create Tool Transaction Header.');
+        }
+
+        // Create transaction detail
+        for ($i = 1; $i < $arrLen; $i++) {
+          if ($request[$i]['quantity'] > 0) {
+            $toolTransactionItem = ToolTransactionItem::create([
+              'tool_transaction_id' => $toolTransaction->id,
+              'tool_id'             => $request[$i]['tool_id'],
+              'quantity'            => $request[$i]['quantity'],
+              'uom'                 => $request[$i]['uom']
+            ]);
+
+            if (!$toolTransactionItem) {
+              DB::rollBack();
+              return Message::sendError('Failed to create Tool Transaction Item.');
+            }
+
+            $tranType = $request[0]['transaction_type'];
+
+            // Update inventory for each tool in the transaction
+            $inventory = Inventory::where('tool_id', $request[$i]['tool_id'])
+              ->where('store_id', $storeId)
+              ->get();
+            $inventory->each(function ($inv) use ($request, $i) {
+              $inv->quantity -= $request[$i]['quantity'];
+              $inv->save();
+            });
+
+            // Update indent item issued quantity and status 
+            if ($tranType == 'I' || $tranType == 'T') {
+              $indentItem = IndentItem::where('id', $request[$i]['indent_item_id'])
+                ->get();
+
+              if ($indentItem->isEmpty()) {
+                DB::rollBack();
+                return Message::sendError("Indent Item not found for indent_item_id: " . $request[$i]['indent_item_id']);
+              } else {
+                foreach ($indentItem as $item) {
+                  if ($item->quantity < $item->qty_issued + $request[$i]['quantity']) {
+                    DB::rollBack();
+                    return Message::sendError('Quantity issued cannot be greater than quantity requested.');
+                  } else {
+                    if ($item->quantity == $item->qty_issued + $request[$i]['quantity']) {
+                      $item->status = 'Closed';
+                    }
+                    $item->qty_issued += $request[$i]['quantity'];
+                    $item->save();
+                  }
+                }
+              }
+            }
+            
           }
         }
 
@@ -877,6 +1356,13 @@ class ToolTransactionController extends Controller
         // Create transaction detail
         //
         for ($i = 1; $i < $arrLen; $i++) {
+          // Validate Quantity for Heavy Tool
+          $toolType = Tool::select('tool_type')->where('id', $request[$i]['tool_id'])->first();
+          if ($toolType->tool_type == 'Heavy Tool' && $request[$i]['quantity_rcvd'] > 1) {
+            DB::rollBack();
+            return Message::sendError('Quantity cannot be more than ONE for Tools of type Heavy Tool.');
+          }
+
           if ($request[$i]['quantity_rcvd'] > 0) {
             // Create tool transaction item
             $toolTransactionItem = ToolTransactionItem::create([
@@ -1453,6 +1939,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1483,6 +1970,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1518,6 +2006,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1540,6 +2029,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1576,6 +2066,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1598,6 +2089,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1634,6 +2126,7 @@ class ToolTransactionController extends Controller
           'tool_transactions.transaction_date',
           'tool_transactions.transaction_code',
           'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
           'tool_transactions.store_id',
           'stores.store_name',
           'tool_transactions.transaction_type',
@@ -1668,6 +2161,7 @@ class ToolTransactionController extends Controller
           'tool_transactions.transaction_date',
           'tool_transactions.transaction_code',
           'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
           'tool_transactions.store_id',
           'stores.store_name',
           'tool_transactions.transaction_type',
@@ -1703,6 +2197,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1726,6 +2221,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1765,6 +2261,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1788,6 +2285,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1824,6 +2322,7 @@ class ToolTransactionController extends Controller
           'tool_transactions.transaction_date',
           'tool_transactions.transaction_code',
           'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
           'tool_transactions.store_id',
           'stores.store_name',
           'tool_transactions.transaction_type',
@@ -1862,6 +2361,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1886,6 +2386,7 @@ class ToolTransactionController extends Controller
             'tool_transactions.transaction_date',
             'tool_transactions.transaction_code',
             'tool_transactions.ref_doc_id',
+            'tool_transactions.ref_doc_number',
             'tool_transactions.store_id',
             'stores.store_name',
             'tool_transactions.transaction_type',
@@ -1923,6 +2424,7 @@ class ToolTransactionController extends Controller
           'tool_transactions.transaction_date',
           'tool_transactions.transaction_code',
           'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
           'tool_transactions.store_id',
           'stores.store_name',
           'tool_transactions.transaction_type',
@@ -1960,6 +2462,7 @@ class ToolTransactionController extends Controller
           'tool_transactions.transaction_date',
           'tool_transactions.transaction_code',
           'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
           'tool_transactions.store_id',
           'stores.store_name',
           'tool_transactions.transaction_type',
@@ -1995,6 +2498,7 @@ class ToolTransactionController extends Controller
           'tool_transactions.transaction_date',
           'tool_transactions.transaction_code',
           'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
           'tool_transactions.store_id',
           'stores.store_name',
           'tool_transactions.transaction_type',
@@ -2030,6 +2534,7 @@ class ToolTransactionController extends Controller
           'tool_transactions.transaction_date',
           'tool_transactions.transaction_code',
           'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
           'tool_transactions.store_id',
           'stores.store_name',
           'tool_transactions.transaction_type',
@@ -2065,6 +2570,7 @@ class ToolTransactionController extends Controller
           'tool_transactions.transaction_date',
           'tool_transactions.transaction_code',
           'tool_transactions.ref_doc_id',
+          'tool_transactions.ref_doc_number',
           'tool_transactions.store_id',
           'stores.store_name',
           'tool_transactions.transaction_type',
@@ -2561,6 +3067,76 @@ class ToolTransactionController extends Controller
     } catch (\Exception $e) {
       DB::rollBack();
       return Message::sendExceptions($e);
+    }
+  }
+
+  /**
+   *  Issue: Get only warehouse stores for Department of selected Indent 
+   */
+  public function getWarehouseStoresForIssue(int $indentId)
+  {
+    $user = Auth::user();
+
+    $model = Indent::select('stores.dept_id as deptId')
+      ->leftJoin('stores', 'stores.id', '=', 'indents.store_id')
+      ->leftJoin('departments', 'departments.id', '=', 'stores.dept_id')
+      ->where('indents.id', $indentId)
+      ->get();
+
+    if ($model) {
+      foreach ($model as $record) {
+        $dept_id = $record->deptId;
+
+        $recSetStores = Store::select('id as store_id', 'store_name')
+          ->where('dept_id', $dept_id)
+          ->where('store_type', 'warehouse')
+          ->get();
+
+        if ($recSetStores->isEmpty()) {
+          return Message::sendError("No warehouse store found for the department of this indent");
+        } else {
+          return Message::sendSuccess("Warehouse stores found for this indent", $recSetStores);
+        }
+      }
+    } else {
+      return Message::sendError("Department Id not found for the indent");
+    }
+  }
+
+
+
+  /**
+   *  Transfer: Get only site stores for Department of selected Indent 
+   */
+  public function getSiteStoresForTransfer(int $indentId)
+  {
+    $user = Auth::user();
+
+    $model = Indent::select('stores.id as storeId', 'stores.dept_id as deptId')
+      ->leftJoin('stores', 'stores.id', '=', 'indents.store_id')
+      ->leftJoin('departments', 'departments.id', '=', 'stores.dept_id')
+      ->where('indents.id', $indentId)
+      ->get();
+
+    if ($model) {
+      foreach ($model as $record) {
+        $dept_id = $record->deptId;
+        $storeI_d = $record->storeId;
+
+        $recSetStores = Store::select('id as store_id', 'store_name')
+          ->where('dept_id', $dept_id)
+          ->where('id', '!=', $storeI_d)
+          ->where('store_type', 'Site')
+          ->get();
+
+        if ($recSetStores->isEmpty()) {
+          return Message::sendError("No site store found for the department of this indent");
+        } else {
+          return Message::sendSuccess("Site stores found for this indent", $recSetStores);
+        }
+      }
+    } else {
+      return Message::sendError("Department Id not found for the indent");
     }
   }
 

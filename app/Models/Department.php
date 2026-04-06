@@ -12,11 +12,13 @@ class Department extends Model
     protected $fillable = [
         'dept_name',
         'dept_description',
+        'has_tools',
         'is_active',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'has_tools' => 'boolean',
     ];
 
     public function users()

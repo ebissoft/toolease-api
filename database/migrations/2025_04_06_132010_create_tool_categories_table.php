@@ -16,6 +16,8 @@ return new class extends Migration
             $table->id();
             $table->string('category_code')->unique();
             $table->string('category_name');
+            $table->unsignedBigInteger('tooltype_id');
+            $table->integer('last_tool_srl')->default(0);
             $table->timestamps();
             $table->softDeletes(); // Soft delete for the transaction
         });

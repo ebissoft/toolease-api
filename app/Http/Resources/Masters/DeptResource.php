@@ -18,6 +18,7 @@ class DeptResource extends JsonResource
             'id' => $this->id,
             'dept_name' => $this->dept_name,
             'description' => $this->description,
+            'has_tools' => $this->has_tools,
             'is_active' => $this->is_active,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

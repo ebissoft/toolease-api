@@ -14,6 +14,7 @@ class ToolsSummaryResource extends JsonResource
             'tool_code'         => $this->tool_code,
             'tool_type'         => $this->tool_type,
             'tool_name'         => $this->tool_name,
+            'tool_tag'          => $this->tool_tag,
             'tool_description'  => $this->tool_description,
             'tool_category_name'  => $this->tool_category_name,
             'require_calibration' => $this->require_calibration,

@@ -4,11 +4,17 @@ namespace App\Http\Resources\Transaction;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\DB;
 
 class IndentResource extends JsonResource
 {
   public function toArray(Request $request): array
   {
+    $approverName = DB::table('users')
+      ->select('name')
+      ->where('id', $this->approver_id)
+      ->first();
+
     return [
       'id'                  => $this->id,
       'indent_number'       => $this->indent_number,
@@ -19,6 +25,7 @@ class IndentResource extends JsonResource
       'status'              => $this->status,
       'user_id'             => $this->user_id,
       'approver_id'         => $this->approver_id,
+      'approver_name'       => $approverName ? $approverName->name : null,
       'user_name'           => $this->user_name,
       'approved_by'         => $this->approved_by,
       'rejected_by'         => $this->rejected_by,

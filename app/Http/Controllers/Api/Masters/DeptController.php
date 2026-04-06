@@ -16,4 +16,10 @@ class DeptController extends Controller
         $recordset = new DeptCollection(Department::all());
         return Message::sendSuccess("Departments retrieved successfully", $recordset);
     }
+
+    public function getDeptHasTools()
+    {
+        $recordset = new DeptCollection(Department::where('has_tools', 1)->get());
+        return Message::sendSuccess("Departments with tools retrieved successfully", $recordset);
+    }
 }

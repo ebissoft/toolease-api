@@ -17,14 +17,18 @@ use App\Http\Resources\Transaction\IndentItemCollection;
 use App\Http\Resources\Transaction\IndentItemResource;
 use App\Http\Resources\Transaction\IndentSummaryCollection;
 use App\Http\Resources\Transaction\TransactionRefDocCollection;
+
 use App\Models\FinYear;
 use App\Models\Indent;
 use App\Models\IndentItem;
 use App\Models\User;
+use App\Models\Store;
 
 class IndentController extends Controller
 {
-  /**
+  private $userRole = '';
+
+  /** 
    * Display a listing of the resource.
    */
   public function index()
@@ -159,7 +163,7 @@ class IndentController extends Controller
         for ($i = 1; $i < $arrLen; $i++) {
           $modelIndentItem = new IndentItem();
           $modelIndentItem->indent_id = $modelIndent->id;
-          $modelIndentItem->tool_id   = $request[$i]['tool_id'];
+          $modelIndentItem->tool_name   = $request[$i]['tool_name'];
           $modelIndentItem->quantity  = $request[$i]['quantity'];
           $modelIndentItem->uom       = $request[$i]['uom'];
           $modelIndentItem->status    = 'Pending';
@@ -224,17 +228,14 @@ class IndentController extends Controller
     $indentItems = IndentItem::select(
       'indent_items.id',
       'indent_items.indent_id',
-      'indent_items.tool_id',
-      'tools.tool_code',
-      'tools.tool_name',
+      'indent_items.tool_name',
       'indent_items.quantity',
       'indent_items.qty_issued',
       'indent_items.uom',
       'indent_items.status',
     )
-      ->leftJoin('tools', 'tools.id', '=', 'indent_items.tool_id')
       ->where('indent_items.indent_id', $id)
-      ->orderBy('indent_items.tool_id', 'asc')
+      ->orderBy('indent_items.tool_name', 'asc')
       ->get();
 
     if (count($indentItems) == 0) {
@@ -271,6 +272,12 @@ class IndentController extends Controller
 
       // Update Header
       $model = Indent::find($id);
+
+      if ($model) {
+        if ($model->user_id != $user_id) {
+          return Message::forbiddenRequest("You are not authorized to edit this indent");
+        }
+      }
 
       if ($model) {
         $model->indent_date = $request->input('indent_date');
@@ -811,21 +818,62 @@ class IndentController extends Controller
   public function getAllApprovedIndentsIdAndNumberNotOfOwnStore()
   {
     $user = Auth::user();
+    if(!$user) {
+      return Message::forbiddenRequest("You are not authorized to perform this action");
+    } else {
+      if (!$user->hasPermissionTo('view-indent')) {
+        return Message::forbiddenRequest("You are not authorized to perform this action");
+      }
+    }
+
     $dept_id = $user->dept_id;
     $store_id = $user->store_id;
 
     try {
-      $model = Indent::select(
-        'indents.id',
-        'indents.indent_number',
-        'stores.store_name'
+      // Check if user Role
+      $modelUserRole = User::select(
+        'users.id',
+        'roles.id as role_id',
+        'roles.name as role',
       )
-        ->leftJoin('stores', 'stores.id', '=', 'indents.store_id')
-        ->where('indents.status', 'Approved')
-        ->where('stores.dept_id', $dept_id)
-        ->where('stores.id', '<>', $store_id)
-        ->orderBy('indents.indent_date', 'desc')
+        ->leftJoin('model_has_roles', 'users.id', '=', 'model_has_roles.model_id')
+        ->leftJoin('roles', 'model_has_roles.role_id', '=', 'roles.id')
+        ->where('model_has_roles.model_type', 'App\Models\User')
+        ->where('users.id', $user->id)
         ->get();
+
+        if ($modelUserRole->isEmpty()) {
+        return Message::sendError("User not found");
+      } else {
+        foreach ($modelUserRole as $role) {
+          $this->userRole = $role->role;
+        }
+      }
+
+      if($this->userRole == 'Administrator') {
+        // For Super Admin, return all approved indents from all stores
+        $model = Indent::select(
+          'indents.id',
+          'indents.indent_number',
+          'stores.store_name'
+        )
+          ->leftJoin('stores', 'stores.id', '=', 'indents.store_id')
+          ->where('indents.status', 'Approved')
+          ->orderBy('indents.indent_date', 'desc')
+          ->get();
+      } else {
+        $model = Indent::select(
+          'indents.id',
+          'indents.indent_number',
+          'stores.store_name'
+        )
+          ->leftJoin('stores', 'stores.id', '=', 'indents.store_id')
+          ->where('indents.status', 'Approved')
+          ->where('stores.dept_id', $dept_id)
+          ->where('stores.id', '<>', $store_id)
+          ->orderBy('indents.indent_date', 'desc')
+          ->get();
+      }
 
       if (count($model) == 0) {
         return Message::sendError("No approved indent found.");
@@ -868,23 +916,19 @@ class IndentController extends Controller
         $recordSet = IndentItem::select(
           'indent_items.id',
           'indent_items.indent_id',
-          'indent_items.tool_id',
+          'indent_items.tool_name',
           'indent_items.quantity',
           'indent_items.qty_issued',
           'indent_items.uom',
           'indent_items.is_approved',
           'indent_items.remarks',
           'indent_items.status',
-          'tools.tool_name',
-          'tools.tool_code',
-          'tools.tool_category_id',
           'users.name as user_name',
         )
           ->leftJoin('indents', 'indents.id', '=', 'indent_items.indent_id')
-          ->leftJoin('tools', 'tools.id', '=', 'indent_items.tool_id')
           ->leftJoin('users', 'users.id', '=', 'indents.user_id')
           ->where('indent_items.indent_id', $id)
-          ->orderBy('tools.tool_code', 'asc')
+          ->orderBy('indent_items.tool_name', 'asc')
           ->get();
 
         if (count($recordSet) == 0) {
@@ -952,6 +996,50 @@ class IndentController extends Controller
   }
 
   /**
+   * Get Tool names for selected Indent
+   */
+  public function getToolNamesInIndent(int $indentId)
+  {
+    try {
+      $model = IndentItem::select('id','tool_name')
+        ->where('indent_id', $indentId)
+        ->get();
+
+      if (count($model) == 0) {
+        return Message::sendError("No items found in this indent");
+      } else {
+        return Message::sendSuccess("Tool names found in this indent", $model);
+      }
+    } catch (\Exception $e) {
+      return Message::sendExceptions($e);
+    }
+  }
+
+  /**
+   * Get Indent Qty for Selected Tool Name
+   */
+  public function getIndentQtyForToolName(Request $request)
+  {
+    $indentId = $request->input('indentId');
+    $toolName = $request->input('toolName');
+
+    try {
+      $model = IndentItem::select('quantity', 'qty_issued', 'uom')
+        ->where('indent_id', $indentId)
+        ->where('tool_name', $toolName)
+        ->first();
+
+      if ($model) {
+        return Message::sendSuccess("Indent quantity found for the selected tool name", $model);
+      } else {
+        return Message::sendError("No items found in this indent for the selected tool name");
+      }
+    } catch (\Exception $e) {
+      return Message::sendExceptions($e);
+    }
+  }
+
+  /**
    * Get One Item in Indent
    * Param: indentitems.id
    */
@@ -961,9 +1049,7 @@ class IndentController extends Controller
       $model = IndentItem::select(
         'indent_items.id',
         'indent_items.indent_id',
-        'indent_items.tool_id',
-        'tools.tool_name',
-        'tools.tool_category_id',
+        'indent_items.tool_name',
         'indent_items.quantity',
         'indent_items.uom',
         'indent_items.qty_issued',
@@ -971,8 +1057,7 @@ class IndentController extends Controller
         'indent_items.remarks',
         'indent_items.status',
       )
-        ->leftJoin('tools', 'tools.id', '=', 'indent_items.tool_id')
-        ->where('indent_items.id', $id)
+       ->where('indent_items.id', $id)
         ->first();
 
       if ($model) {
@@ -1010,7 +1095,7 @@ class IndentController extends Controller
    * Update Item in indent
    * param: indentitems.id
    */
-  public function updateIndentItem(IndentItemRequest $request, int $id)
+  public function updateIndentItem(Request $request, int $id)
   {
     $user = Auth::user();
     if (!$user) {
@@ -1019,18 +1104,19 @@ class IndentController extends Controller
       $user_id = $user->id;
     }
     try {
-      $modelIndent = Indent::select('status')->where('id', $request->input('indent_id'))->first();
-      if ($modelIndent->status != 'Pending') {
-        return Message::sendError("Indent is not in Pending status. New item cannot be added");
-      }
+      // Check if the indent is in Pending status. If not, item cannot be updated
+      // $modelIndent = Indent::select('status')->where('id', $request->input('indent_id'))->first();
+      // if ($modelIndent->status != 'Pending') {
+      //   return Message::sendError("Indent is not in Pending status. New item cannot be added");
+      // }
 
       $model = IndentItem::find($id);
 
       if ($model) {
         // $model->indent_id = $request->input('indent_id');
-        $model->tool_id = $request->input('tool_id');
+        // $model->tool_name = $request->input('tool_name');
         $model->quantity = $request->input('quantity');
-        $model->uom = $request->input('uom');
+        // $model->uom = $request->input('uom');
         
         if (!$model->save()) {
           throw new Exception();
@@ -1074,9 +1160,9 @@ class IndentController extends Controller
   {
     $user = Auth::user();
 
-    if (!$user->hasRole('Administrator || $user->id != $request->input("approver_id")')) {
-      return Message::forbiddenRequest("You are not authorized to approve this indent");
-    }
+    // if (!$user->hasRole('Administrator || $user->id != $request->input("approver_id")')) {
+    //   return Message::forbiddenRequest("You are not authorized to approve this indent");
+    // }
 
     if ($user->hasPermissionTo('approve-indent') == true) {
       try {
@@ -1098,7 +1184,7 @@ class IndentController extends Controller
           // return Message::sendError("Array Length: " . $arrLen);
           for ($i = 0; $i < $arrLen; $i++) {
             $modelIndentItem = IndentItem::where('indent_id', $indentId)
-                                          ->where('tool_id', $request[$i]['tool_id'])
+                                          ->where('tool_name', $request[$i]['tool_name'])
                                           ->first();
             if ($modelIndentItem) {
               $modelIndentItem->is_approved = $request[$i]['is_approved'];
@@ -1170,6 +1256,27 @@ class IndentController extends Controller
     $users = User::permission('approve-indent')->get();
     return Message::sendSuccess("Approvers list fetched successfully", $users);
   
+  }
+
+  /**
+   * Get Department from which Indent is raised
+   */
+  public function getDepartmentOfIndent(string $indentId) {
+    try {
+      $model = Indent::select('stores.dept_id', 'departments.dept_name')
+        ->leftJoin('stores', 'stores.id', '=', 'indents.store_id')
+        ->leftJoin('departments', 'departments.id', '=', 'stores.dept_id')
+        ->where('indents.id', $indentId)
+        ->first();
+
+      if ($model) {
+        return Message::sendSuccess("Department found for this indent", $model);
+      } else {
+        return Message::sendError("Record not found");
+      }
+    } catch (\Exception $e) {
+      return Message::sendExceptions($e);
+    }
   }
 
 }

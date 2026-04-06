@@ -17,7 +17,7 @@ use App\Http\Controllers\Api\Masters\DeptController;
 Route::post('/login', [AuthController::class, 'login']);
 Route::get('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 
-Route::group(['middleware' => 'auth:sanctum'], function () {
+Route::group(['middleware' => 'auth:sanctum'], function () { 
     /**
      * User Routes
      */
@@ -48,10 +48,18 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
      * Department Routes
      */
     Route::get('/Departments', [DeptController::class, 'index']);
+    Route::get('/DepartmentHasTools', [DeptController::class, 'getDeptHasTools']);
     Route::get('/Department/{id}', [DeptController::class, 'show']);
     Route::post('/DepartmentAdd', [DeptController::class, 'store']);
     Route::patch('/DepartmentUpdate', [DeptController::class, 'update']);
     Route::delete('/DepartmentDelete/{id}', [DeptController::class, 'destroy']);
+
+    /**
+     * Tools Type Routes
+     */
+    
+    Route::get('/ToolTypes', [ToolsController::class, 'getToolTypes']);
+    Route::get('/ToolType/{id}', [ToolsController::class, 'getToolType']);
 
     /**
      * Tool Category Routes
@@ -59,6 +67,8 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::get('/ToolCategories', [ToolsCatController::class, 'index']);
     Route::get('/ToolCategory/{id}', [ToolsCatController::class, 'show']);
     Route::get('/HeavyToolsCategory', [ToolsCatController::class, 'getHeavyToolsCategory']);
+    Route::get('/ToolCategoriesByToolTypeId/{toolTypeId}', [ToolsCatController::class, 'getCategoryByToolTypeId']);
+    Route::get('/ToolCategoryByStoreTypeOfLinkedUser', [ToolsCatController::class, 'getToolCategoryByStoreTypeOfLinkedUser']);
     Route::post('/ToolCategoryAdd', [ToolsCatController::class, 'store']);
     Route::patch('/ToolCategoryUpdate', [ToolsCatController::class, 'update']);
     Route::delete('/ToolCategoryDelete/{id}', [ToolsCatController::class, 'destroy']);
@@ -71,17 +81,22 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::get('/UomList', [ToolsController::class, 'getUomList']);
     Route::get('/Uom/{id}', [ToolsController::class, 'getUom']);
     Route::get('/ToolsLike/{searchStr}', [ToolsController::class, 'getToolsLike']);
-    Route::post('/ToolAdd', [ToolsController::class, 'store']);
-    Route::patch('/ToolUpdate', [ToolsController::class, 'update']);
-    Route::delete('/ToolDelete/{id}', [ToolsController::class, 'destroy']);
+    Route::get('/ToolsLikeDesc/{searchStr}', [ToolsController::class, 'getToolsLikeDesc']);
     Route::get('/ToolTypeWise/{toolType}', [ToolsController::class, 'getToolTypeWise']);
     Route::get('/DamagedToolsStoreWise/{storeId}', [ToolsController::class, 'getDamagedToolsStoreWise']);
     Route::get('/ToolCategoryWise/{categoryId}', [ToolsController::class, 'getToolCategoryWise']);
     Route::get('/ToolStatusWise/{status}', [ToolsController::class, 'getToolStatusWise']);
     Route::get('/ToolCategoryId/{id}', [ToolsController::class, 'getToolCategory']);
-    Route::post('/ToolImport', [ToolsController::class, 'ImportTools']);
-    Route::post('/ToolCategoryAndStatusWise', [ToolsController::class, 'getToolCategoryAndStatusWise']);
+    Route::get('/DistinctToolNamesByCategory/{categoryId}', [ToolsController::class, 'getDistinctToolNamesByCategory']);
     Route::get('/HeavyToolMovementHistory/{toolCode}', [ToolsController::class, 'getHeavyToolMovementHistory']);
+    Route::get('/ToolsByToolName/{toolName}', [ToolsController::class, 'getToolsByToolName']);
+    Route::get('/ToolsForPurchase/{categoryId}', [ToolsController::class, 'getToolsForPurchase']);
+    Route::post('/ToolAdd', [ToolsController::class, 'store']);
+    Route::post('/ToolImport', [ToolsController::class, 'ImportTools']);
+    Route::post('/ToolQuantityInStore', [ToolsController::class, 'getToolQuantityInStore']);
+    Route::post('/ToolCategoryAndStatusWise', [ToolsController::class, 'getToolCategoryAndStatusWise']);
+    Route::patch('/ToolUpdate', [ToolsController::class, 'update']);
+    Route::delete('/ToolDelete/{id}', [ToolsController::class, 'destroy']);
 
     /**
      * Stores Routes
@@ -89,6 +104,7 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::get('/AllStores', [StoresController::class, 'index']);
     Route::get('/SiteStores', [StoresController::class, 'getSiteStores']);
     Route::get('/WarehouseStores', [StoresController::class, 'getWarehouseStores']);
+    Route::get('/WarehouseStoresForDepartment/{deptId}', [StoresController::class, 'getWarehouseStoresForDepartment']);
     Route::get('/RepairShops', [StoresController::class, 'getRepairStores']);
     Route::get('/Stores', [StoresController::class, 'getWarehouseAndSiteStores']); // Exclude repair stores
     Route::get('/StoresByDept', [StoresController::class, 'getStoresbydept']); // stores under dept to which the user belongs
@@ -109,8 +125,12 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::get('/PendingIndentItemsNotInInventory', [InventoryController::class, 'getPendingIndentItemsNotInInventory']);
     Route::get('/ToolsByStore/{storeId}', [InventoryController::class, 'getToolsByStore']);
     Route::get('InventoryAndCostByToolType/{toolType}', [InventoryController::class, 'getInventoryAndCostByToolType']);
+    Route::get('ToolCallibrationCertificate/{toolId}', [InventoryController::class, 'getToolCallibrationCertificate']);
+    Route::get('InventoryByToolNameInAllStores/{toolName}', [InventoryController::class, 'getInventoryByToolNameInAllStores']);
     Route::post('/InventoryByToolTypeAndStore', [InventoryController::class, 'getInventoryByToolTypeAndStore']);
     Route::post('/InventoryByToolTypeStoreAndNameSearchString', [InventoryController::class, 'getInventoryByToolTypeStoreAndNameSearchString']);
+    Route::post('/InventoryByToolTypeStoreAndDescSearchString', [InventoryController::class, 'getInventoryByToolTypeStoreAndDescSearchString']);
+    Route::post('/InventoryByStoreAndToolName', [InventoryController::class, 'getInventoryByStoreAndToolName']);
     Route::post('/InventoryForIndentItemsInStore', [InventoryController::class, 'getInventoryForIndentItemsInStore']);
     Route::post('/InventoryAddOpening', [InventoryController::class, 'store']);
     Route::patch('/InventoryUpdate', [InventoryController::class, 'update']);
@@ -118,7 +138,7 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::post('/InUseAndSpareStock', [InventoryController::class, 'getInUseAndSpareStock']);
     Route::post('/ToolCalibrationIssue', [InventoryController::class, 'ToolCalibrationIssue']);
     Route::post('/ToolCalibrationReceipt', [InventoryController::class, 'ToolCalibrationReceipt']);
-    Route::get('ToolCallibrationCertificate/{toolId}', [InventoryController::class, 'getToolCallibrationCertificate']);
+    Route::post('/OpeningInventoryForItemInStore', [InventoryController::class, 'getOpeningInventoryForItemInStore']);
 
 
     /**
@@ -146,6 +166,9 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::patch('/IndentReject/{id}', [IndentController::class, 'rejectIndent']);
     Route::delete('/IndentDelete/{id}', [IndentController::class, 'destroy']);
     Route::delete('/IndentItemDelete/{id}', [IndentController::class, 'deleteIndentItem']);
+    Route::get('/ToolNamesInIndent/{indentId}', [IndentController::class, 'getToolNamesInIndent']);
+    Route::post('/IndentQtyForToolName', [IndentController::class, 'getIndentQtyForToolName']);
+    Route::get('DepartmentOfIndent/{indentId}', [IndentController::class, 'getDepartmentOfIndent']);
 
 
     /**
@@ -153,6 +176,7 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
      */
     Route::get('/ToolTransactions', [ToolTransactionController::class, 'index']);
     Route::get('/ToolTransaction/{id}', [ToolTransactionController::class, 'show']);
+    Route::get('/ToolIssueTransfer/{id}', [ToolTransactionController::class, 'showToolIssueTransfer']);
     Route::get('/ToolTransactionItems/{transactionId}', [ToolTransactionController::class, 'showToolTransactionItems']);
     Route::get('/ToolTransactionItem/{id}', [ToolTransactionController::class, 'showToolTransactionItem']);
     Route::get('/ToolTransactionRefDocId', [ToolTransactionController::class, 'getRefDocIdByTransactionType']);
@@ -168,6 +192,7 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::post('/IndentPendingItemInventoryDetail', [ToolTransactionController::class, 'getIndentPendingItemInventoryDetail']);
     Route::post('/ToolTransactionByTypeStoreStatusDate', [ToolTransactionController::class, 'getToolTransactionByTypeStoreStatusDate']);
     Route::post('/ToolTransactionAdd', [ToolTransactionController::class, 'storeToolTransaction']);
+    Route::post('/ToolIssueTransferAdd', [ToolTransactionController::class, 'storeToolIssueTransfer']);
     Route::post('/ToolTransactionReceiptAdd', [ToolTransactionController::class, 'storeToolTransactionReceipt']);
     Route::post('/ToolTransactionItemAdd', [ToolTransactionController::class, 'storeToolTransactionItem']);
     Route::post('/IssueToolsInUse', [ToolTransactionController::class, 'issueToolsInUse']);
@@ -176,6 +201,8 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::patch('/ToolTransactionOnTransit/{id}', [ToolTransactionController::class, 'setToolTransactionOnTransit']);
     Route::delete('/ToolTransactionDelete/{id}', [ToolTransactionController::class, 'destroy']);
     Route::delete('/ToolTransactionItemDelete', [ToolTransactionController::class, 'deleteToolTransactionItem']);
+    Route::get('/WarehouseStoresForIssue/{indentId}', [ToolTransactionController::class, 'getWarehouseStoresForIssue']);
+    Route::get('/SiteStoresForTransfer/{indentId}', [ToolTransactionController::class, 'getSiteStoresForTransfer']);
 
 
     Route::get('/ToolTransactionByStoreAndDate/{storeId}/{date}', [ToolTransactionController::class, 'getToolTransactionByStoreAndDate']);
@@ -197,6 +224,9 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::get('/InvSumQtyByStore/{storeType}', [OverviewController::class, 'getInvSumQtyByStore']);
     Route::get('/InvSummaryByStore_ok/{storeType}', [OverviewController::class, 'getInvSummaryByStore_ok']);
     Route::get('/InvValueSummaryByStore/{toolType}', [OverviewController::class, 'getInvValueSummaryByStore']);
-    Route::get('/ActionsRequiredPending', [ActionRequiredController::class, 'actionsRequiredPending']);
-    Route::get('/ActionsRequiredInTransit', [ActionRequiredController::class, 'actionsRequiredInTransit']);
+    Route::get('/PendingIndentsCnt', [ActionRequiredController::class, 'pendingIndentsCnt']);
+    Route::get('/ApprovedIndentsCnt', [ActionRequiredController::class, 'approvedIndentsCnt']);
+    Route::get('/RejectedIndentsCnt', [ActionRequiredController::class, 'rejectedIndentsCnt']);
+    Route::get('/PendingDocumentsCnt', [ActionRequiredController::class, 'pendingDocumentsCnt']);
+    Route::get('/OntransitDocumentsCnt', [ActionRequiredController::class, 'ontransitDocumentsCnt']);
 });

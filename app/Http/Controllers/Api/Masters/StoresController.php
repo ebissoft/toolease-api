@@ -11,6 +11,7 @@ use App\Http\Resources\Masters\StoresCollection;
 use App\Http\Resources\Masters\StoresResource;
 
 use App\Models\Store;
+use App\Models\Department;
 
 class StoresController extends Controller
 {
@@ -54,6 +55,7 @@ class StoresController extends Controller
         $dept_id = $user->dept_id;
         $store_id = $user->store_id;
 
+
         // if ($dept_id == 4) {
         //     // If the user is from the admin department, return all site stores
         //     $recordSet = new StoresCollection(Store::where('store_type', 'site')->orderBy('store_name')->get());
@@ -71,7 +73,11 @@ class StoresController extends Controller
             // If the user is from the admin department, return all stores
             $recordSet = new StoresCollection(Store::orderBy('store_name')->get());
         } else {
-            $recordSet = new StoresCollection(Store::where('dept_id', $dept_id)->orderBy('store_name')->get());
+            if ($store_id == 0) {
+                $recordSet = new StoresCollection(Store::where('store_type', 'site')->where('dept_id', $dept_id)->orderBy('store_name')->get());
+            } else {
+                $recordSet = new StoresCollection(Store::where('id', $store_id)->get());
+            }
         }
 
         if (count($recordSet) == 0) {
@@ -95,12 +101,31 @@ class StoresController extends Controller
         if ($dept_id == 4) {
             $recordSet = new StoresCollection(Store::where('store_type', 'warehouse')->orderBy('store_name')->get());
         } else {
-            if ($store_id == 0) {
-                $recordSet = new StoresCollection(Store::where('store_type', 'warehouse')->where('dept_id', $dept_id)->orderBy('store_name')->get());
-            } else {
-                $recordSet = new StoresCollection(Store::where('store_type', 'warehouse')->where('id', $store_id)->get());
-            }
+            $recordSet = new StoresCollection(Store::where('store_type', 'warehouse')->where('dept_id', $dept_id)->orderBy('store_name')->get());
         }
+
+        if (count($recordSet) == 0) {
+            return Message::sendError("No stores found");
+        } else {
+            $message = strval(count($recordSet)) . " records found";
+            return Message::sendSuccess($message, $recordSet);
+        }
+    }
+
+    /**
+     *  Get only warehouse stores for a department
+     */
+    public function getWarehouseStoresForDepartment(int $deptId)
+    {
+        $user = Auth::user();
+
+        $dept_id = $user->dept_id;
+        $store_id = $user->store_id;
+
+        $recordSet = new StoresCollection(Store::where('store_type', 'warehouse')
+            ->where('dept_id', $deptId)
+            ->orderBy('store_name')
+            ->get());
 
         if (count($recordSet) == 0) {
             return Message::sendError("No stores found");

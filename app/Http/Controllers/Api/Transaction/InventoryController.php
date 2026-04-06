@@ -25,6 +25,7 @@ use App\Models\RejectedItem;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\FinYear;
+use App\Models\OpenInvEdit;
 
 class InventoryController extends Controller
 {
@@ -42,6 +43,7 @@ class InventoryController extends Controller
         'tools.tool_code',
         'tools.tool_type',
         'tools.tool_name',
+        'tools.tool_description',
         'tools.tool_category_id',
         'tools.uom',
         "tools.status",
@@ -92,6 +94,7 @@ class InventoryController extends Controller
         'tools.tool_code',
         'tools.tool_type',
         'tools.tool_name',
+        'tools.tool_description',
         'tools.tool_category_id',
         'tools.uom',
         'tool_categories.category_name',
@@ -135,6 +138,7 @@ class InventoryController extends Controller
         'tools.tool_type',
         'tools.tool_code',
         'tools.tool_name',
+        'tools.tool_description',
         'inventories.quantity',
         'tools.uom',
         'tools.status',
@@ -143,6 +147,7 @@ class InventoryController extends Controller
       )
         ->leftJoin('inventories', 'inventories.tool_id', '=', 'tools.id')
         ->leftJoin('stores', 'stores.id', '=', 'inventories.store_id')
+        ->where('inventories.quantity', '>', 0)
         ->where('inventories.deleted_at', null)
         ->orderBy('tools.tool_code', 'asc')
         ->get();
@@ -161,6 +166,7 @@ class InventoryController extends Controller
       $model = Inventory::select(
         'tools.tool_code',
         'tools.tool_name',
+        'tools.tool_description',
         'tools.tool_type',
         'tools.uom',
         'tools.status',
@@ -199,6 +205,7 @@ class InventoryController extends Controller
           'tools.tool_code',
           'tools.tool_type',
           'tools.tool_name',
+          'tools.tool_description',
           'tools.uom',
           'tools.status',
           'tools.tool_category_id',
@@ -275,6 +282,7 @@ class InventoryController extends Controller
         'tools.tool_code',
         'tools.tool_type',
         'tools.tool_name',
+        'tools.tool_description',
         'tools.uom',
         'tools.status',
         'tools.tool_category_id',
@@ -335,6 +343,8 @@ class InventoryController extends Controller
               'tools.tool_code',
               'tools.tool_type',
               'tools.tool_name',
+              'tools.tool_tag',
+              'tools.tool_description',
               'tools.uom',
               'tools.status',
               'tools.tool_category_id',
@@ -378,6 +388,8 @@ class InventoryController extends Controller
               'tools.tool_code',
               'tools.tool_type',
               'tools.tool_name',
+              'tools.tool_tag',
+              'tools.tool_description',
               'tools.uom',
               'tools.status',
               'tools.tool_category_id',
@@ -423,6 +435,8 @@ class InventoryController extends Controller
             'tools.tool_code',
             'tools.tool_type',
             'tools.tool_name',
+            'tools.tool_tag',
+            'tools.tool_description',
             'tools.uom',
             'tools.status',
             'tools.tool_category_id',
@@ -442,6 +456,7 @@ class InventoryController extends Controller
             ->leftJoin('stores', 'stores.id', '=', 'inventories.store_id')
             ->leftJoin('users', 'users.id', '=', 'inventories.user_id')
             ->leftJoin('tool_categories', 'tool_categories.id', '=', 'tools.tool_category_id')
+            ->where('inventories.quantity', '>', 0)
             ->orderBy('stores.store_name', 'asc')
             ->orderBy('tools.tool_name', 'asc')
             ->get();
@@ -467,6 +482,8 @@ class InventoryController extends Controller
           'tools.tool_code',
           'tools.tool_type',
           'tools.tool_name',
+          'tools.tool_tag',
+          'tools.tool_description',
           'tools.uom',
           'tools.status',
           'tools.tool_category_id',
@@ -512,6 +529,8 @@ class InventoryController extends Controller
           'tools.tool_code',
           'tools.tool_type',
           'tools.tool_name',
+          'tools.tool_tag',
+          'tools.tool_description',
           'tools.uom',
           'tools.status',
           'tools.tool_category_id',
@@ -532,6 +551,7 @@ class InventoryController extends Controller
           ->leftJoin('users', 'users.id', '=', 'inventories.user_id')
           ->leftJoin('tool_categories', 'tool_categories.id', '=', 'tools.tool_category_id')
           ->where('inventories.store_id', $storeId)
+          ->where('inventories.quantity', '>', 0)
           ->orderBy('tools.tool_name', 'asc')
           ->get();
 
@@ -555,6 +575,8 @@ class InventoryController extends Controller
           'tools.tool_code',
           'tools.tool_type',
           'tools.tool_name',
+          'tools.tool_tag',
+          'tools.tool_description',
           'tools.uom',
           'tools.status',
           'tools.tool_category_id',
@@ -593,6 +615,121 @@ class InventoryController extends Controller
   }
 
   /**
+   * Inventory of selected store and tool name
+   * body: toolName, storeId
+   */
+  public function getInventoryByStoreAndToolName(Request $request) {
+    $user = Auth::user();
+
+    if (!$user) {
+      return Message::forbiddenRequest('You are not authorized to perform this action.');
+    }
+
+    $dept_id = $user->dept_id;
+    $user_store_id = $user->store_id;
+    $toolName = $request->input('toolName');
+    $storeId = $request->input('storeId');
+
+    if($dept_id != 4 && $user_store_id != $storeId) {
+      return Message::forbiddenRequest('You are not authorized to perform this action.');
+    }
+
+    try {
+      $model = Inventory::select(
+        'inventories.id',
+        'inventories.tool_id',
+        'tools.tool_code',
+        'tools.tool_type',
+        'tools.tool_name',
+        'tools.tool_description',
+        'tools.uom',
+        'tools.status',
+        'tools.tool_category_id',
+        'tool_categories.category_name',
+        'tools.require_calibration',
+        'inventories.store_id',
+        'stores.store_name',
+        'inventories.quantity',
+        'inventories.qty_in_use',
+        'inventories.user_id',
+        'users.name as user_name',
+        'inventories.created_at',
+        'inventories.updated_at',
+        'inventories.deleted_at'
+      )
+        ->leftJoin('tools', 'tools.id', '=', 'inventories.tool_id')
+        ->leftJoin('stores', 'stores.id', '=', 'inventories.store_id')
+        ->leftJoin('users', 'users.id', '=', 'inventories.user_id')
+        ->leftJoin('tool_categories', 'tool_categories.id', '=', 'tools.tool_category_id')
+        ->where('inventories.store_id', $storeId)
+        ->where('tools.tool_name', $toolName)
+        ->where('inventories.quantity', '>', 0)
+        ->orderBy('tools.tool_name', 'asc')
+        ->get();
+
+      if (count($model) > 0) {
+        $record_cnt = count($model);
+        $msg = strval($record_cnt) . " records found for tool name: " . $toolName . " in store: " . $storeId;
+        return Message::sendSuccess($msg, new InventoryCollection($model));
+      } else {
+        return Message::sendError("Record not found");
+      }
+    } catch (Exception $e) {
+      return Message::sendExceptions($e);
+    }
+  }
+
+  /**
+   * Get inventory in all Stores by Tool Name
+   */
+
+  public function getInventoryByToolNameInAllStores(string $toolName) {
+    try {
+      $model = Inventory::select(
+        'inventories.id',
+        'inventories.tool_id',
+        'tools.tool_code',
+        'tools.tool_type',
+        'tools.tool_name',
+        'tools.tool_description',
+        'tools.uom',
+        'tools.status',
+        'tools.tool_category_id',
+        'tool_categories.category_name',
+        'tools.require_calibration',
+        'inventories.store_id',
+        'stores.store_name',
+        'inventories.quantity',
+        'inventories.qty_in_use',
+        'inventories.user_id',
+        'users.name as user_name',
+        'inventories.created_at',
+        'inventories.updated_at',
+        'inventories.deleted_at'
+      )
+        ->leftJoin('tools', 'tools.id', '=', 'inventories.tool_id')
+        ->leftJoin('stores', 'stores.id', '=', 'inventories.store_id')
+        ->leftJoin('users', 'users.id', '=', 'inventories.user_id')
+        ->leftJoin('tool_categories', 'tool_categories.id', '=', 'tools.tool_category_id')
+        ->where('tools.tool_name', $toolName)
+        ->where('inventories.quantity', '>', 0)
+        ->orderBy('stores.store_name', 'asc')
+        ->orderBy('tools.tool_description', 'asc')
+        ->get();
+
+      if (count($model) > 0) {
+        $record_cnt = count($model);
+        $msg = strval($record_cnt) . " records found for tool name: " . $toolName;
+        return Message::sendSuccess($msg, new InventoryCollection($model));
+      } else {
+        return Message::sendError("Record not found");
+      }
+    } catch (Exception $e) {
+      return Message::sendExceptions($e);
+    }
+  }
+
+  /**
    * Inventory of selected tool type and store and name search string
    * body: toolType, storeId, searchStr
    */
@@ -610,6 +747,7 @@ class InventoryController extends Controller
           'tools.tool_code',
           'tools.tool_type',
           'tools.tool_name',
+          'tools.tool_description',
           'tools.uom',
           'tools.status',
           'tools.tool_category_id',
@@ -656,6 +794,7 @@ class InventoryController extends Controller
           'tools.tool_code',
           'tools.tool_type',
           'tools.tool_name',
+          'tools.tool_description',
           'tools.uom',
           'tools.status',
           'tools.tool_category_id',
@@ -701,6 +840,7 @@ class InventoryController extends Controller
           'tools.tool_code',
           'tools.tool_type',
           'tools.tool_name',
+          'tools.tool_description',
           'tools.uom',
           'tools.status',
           'tools.tool_category_id',
@@ -746,6 +886,7 @@ class InventoryController extends Controller
           'tools.tool_code',
           'tools.tool_type',
           'tools.tool_name',
+          'tools.tool_description',
           'tools.uom',
           'tools.status',
           'tools.tool_category_id',
@@ -769,6 +910,202 @@ class InventoryController extends Controller
           ->where('tools.tool_name', 'LIKE', '%' . $searchStr . '%')
           ->orderBy('stores.store_name', 'asc')
           ->orderBy('tools.tool_name', 'asc')
+          ->get();
+
+        if (count($model) > 0) {
+          $record_cnt = count($model);
+          $msg = strval($record_cnt) . " records found for tool type: " . $toolType . " in store: " . $storeId;
+          return Message::sendSuccess($msg, new InventoryCollection($model));
+        } else {
+          return Message::sendError("Record not found");
+        }
+      } catch (Exception $e) {
+        return Message::sendExceptions($e);
+      }
+    }
+  }
+
+  /**
+   * Inventory of selected tool type and store and description search string
+   * body: toolType, storeId, searchStr
+   */
+  public function getInventoryByToolTypeStoreAndDescSearchString(Request $request)
+  {
+    $toolType = $request->input('toolType');
+    $storeId = $request->input('storeId');
+    $searchStr = $request->input('searchStr');
+
+    if ($toolType && $storeId) {
+      try {
+        $model = Inventory::select(
+          'inventories.id',
+          'inventories.tool_id',
+          'tools.tool_code',
+          'tools.tool_type',
+          'tools.tool_name',
+          'tools.tool_description',
+          'tools.uom',
+          'tools.status',
+          'tools.tool_category_id',
+          'tool_categories.category_name',
+          'tools.require_calibration',
+          'inventories.store_id',
+          'stores.store_name',
+          'inventories.quantity',
+          'inventories.qty_in_use',
+          'inventories.user_id',
+          'users.name as user_name',
+          'inventories.created_at',
+          'inventories.updated_at',
+          'inventories.deleted_at'
+        )
+          ->leftJoin('tools', 'tools.id', '=', 'inventories.tool_id')
+          ->leftJoin('stores', 'stores.id', '=', 'inventories.store_id')
+          ->leftJoin('users', 'users.id', '=', 'inventories.user_id')
+          ->leftJoin('tool_categories', 'tool_categories.id', '=', 'tools.tool_category_id')
+          ->where('tools.tool_type', $toolType)
+          ->where('inventories.store_id', $storeId)
+          ->where('tools.tool_description', 'LIKE', '%' . $searchStr . '%')
+          ->where('inventories.quantity', '>', 0)
+          ->orderBy('tools.tool_description', 'asc')
+          ->get();
+
+        if (count($model) > 0) {
+          $record_cnt = count($model);
+          $msg = strval($record_cnt) . " records found for tool type: " . $toolType . " in store: " . $storeId;
+          return Message::sendSuccess($msg, new InventoryCollection($model));
+        } else {
+          return Message::sendError("Record not found");
+        }
+      } catch (Exception $e) {
+        return Message::sendExceptions($e);
+      }
+    }
+
+    if (!$toolType && $storeId) {
+      try {
+        $model = Inventory::select(
+          'inventories.id',
+          'inventories.tool_id',
+          'tools.tool_code',
+          'tools.tool_type',
+          'tools.tool_name',
+          'tools.tool_description',
+          'tools.uom',
+          'tools.status',
+          'tools.tool_category_id',
+          'tool_categories.category_name',
+          'tools.require_calibration',
+          'inventories.store_id',
+          'stores.store_name',
+          'inventories.quantity',
+          'inventories.qty_in_use',
+          'inventories.user_id',
+          'users.name as user_name',
+          'inventories.created_at',
+          'inventories.updated_at',
+          'inventories.deleted_at'
+        )
+          ->leftJoin('tools', 'tools.id', '=', 'inventories.tool_id')
+          ->leftJoin('stores', 'stores.id', '=', 'inventories.store_id')
+          ->leftJoin('users', 'users.id', '=', 'inventories.user_id')
+          ->leftJoin('tool_categories', 'tool_categories.id', '=', 'tools.tool_category_id')
+          ->where('inventories.store_id', $storeId)
+          ->where('tools.tool_description', 'LIKE', '%' . $searchStr . '%')
+          ->where('inventories.quantity', '>', 0)
+          ->orderBy('tools.tool_description', 'asc')
+          ->get();
+
+        if (count($model) > 0) {
+          $record_cnt = count($model);
+          $msg = strval($record_cnt) . " records found for tool type: " . $toolType . " in store: " . $storeId;
+          return Message::sendSuccess($msg, new InventoryCollection($model));
+        } else {
+          return Message::sendError("Record not found");
+        }
+      } catch (Exception $e) {
+        return Message::sendExceptions($e);
+      }
+    }
+
+    if ($toolType && !$storeId) {
+      try {
+        $model = Inventory::select(
+          'inventories.id',
+          'inventories.tool_id',
+          'tools.tool_code',
+          'tools.tool_type',
+          'tools.tool_name',
+          'tools.tool_description',
+          'tools.uom',
+          'tools.status',
+          'tools.tool_category_id',
+          'tool_categories.category_name',
+          'tools.require_calibration',
+          'inventories.store_id',
+          'stores.store_name',
+          'inventories.quantity',
+          'inventories.qty_in_use',
+          'inventories.user_id',
+          'users.name as user_name',
+          'inventories.created_at',
+          'inventories.updated_at',
+          'inventories.deleted_at'
+        )
+          ->leftJoin('tools', 'tools.id', '=', 'inventories.tool_id')
+          ->leftJoin('stores', 'stores.id', '=', 'inventories.store_id')
+          ->leftJoin('users', 'users.id', '=', 'inventories.user_id')
+          ->leftJoin('tool_categories', 'tool_categories.id', '=', 'tools.tool_category_id')
+          ->where('tools.tool_type', $toolType)
+          ->where('tools.tool_description', 'LIKE', '%' . $searchStr . '%')
+          ->where('inventories.quantity', '>', 0)
+          ->orderBy('tools.tool_description', 'asc')
+          ->get();
+
+        if (count($model) > 0) {
+          $record_cnt = count($model);
+          $msg = strval($record_cnt) . " records found for tool type: " . $toolType . " in store: " . $storeId;
+          return Message::sendSuccess($msg, new InventoryCollection($model));
+        } else {
+          return Message::sendError("Record not found");
+        }
+      } catch (Exception $e) {
+        return Message::sendExceptions($e);
+      }
+    }
+
+    if (!$toolType && !$storeId) {
+      try {
+        $model = Inventory::select(
+          'inventories.id',
+          'inventories.tool_id',
+          'tools.tool_code',
+          'tools.tool_type',
+          'tools.tool_name',
+          'tools.tool_description',
+          'tools.uom',
+          'tools.status',
+          'tools.tool_category_id',
+          'tool_categories.category_name',
+          'tools.require_calibration',
+          'inventories.store_id',
+          'stores.store_name',
+          'inventories.quantity',
+          'inventories.qty_in_use',
+          'inventories.user_id',
+          'users.name as user_name',
+          'inventories.created_at',
+          'inventories.updated_at',
+          'inventories.deleted_at'
+        )
+          ->leftJoin('tools', 'tools.id', '=', 'inventories.tool_id')
+          ->leftJoin('stores', 'stores.id', '=', 'inventories.store_id')
+          ->leftJoin('users', 'users.id', '=', 'inventories.user_id')
+          ->leftJoin('tool_categories', 'tool_categories.id', '=', 'tools.tool_category_id')
+          ->where('inventories.quantity', '>', 0)
+          ->where('tools.tool_description', 'LIKE', '%' . $searchStr . '%')
+          ->orderBy('stores.store_name', 'asc')
+          ->orderBy('tools.tool_description', 'asc')
           ->get();
 
         if (count($model) > 0) {
@@ -919,25 +1256,81 @@ class InventoryController extends Controller
   /**
    * update a resource in storage.
    */
-  public function update(InventoryRequest $request)
+  public function update(Request $request)
   {
     $user = Auth::user();
 
     try {
-      if ($user->role === "sm" || $user->role === "admin") {
-        $model = Inventory::find($request->id);
+      if ($user->hasPermissionTo('edit-opening-inventory')) {
+        $tranId = $request->input('transaction_id');
+        $toolId = $request->input('tool_id');
+        $storeId = $request->input('store_id');
+        $qtyPrev = $request->input('qtyPrev');
+        $qtyNew = $request->input('qtyNew');
+        $cpuPrev = $request->input('cpuPrev');
+        $cpuNew = $request->input('cpuNew');
 
-        $model->tool_id = $request->input('tool_id');
-        $model->store_id = $request->input('store_id');
-        $model->quantity = $request->input('quantity');
-        $model->user_id = $user->id;
+        DB::beginTransaction();
 
-        $model->save();
+        // Update transaction item record
+        $modelTran = ToolTransactionItem::select('id')
+          ->where('tool_transaction_id', $tranId)
+          ->where('tool_id', $toolId)
+          ->get();
+      
+        $modelTranUpdate = ToolTransactionItem::find($modelTran[0]->id);
+        $modelTranUpdate->quantity = $qtyNew;
+        if(!$modelTranUpdate->save()) {
+          DB::rollBack();
+          return Message::sendError("Transaction item record updation failed");
+        }
 
-        if ($model) {
-          return Message::sendSuccess("Record updated successfully", new InventoryResource($model));
+        // Create opening inventory edit history record
+        $openInvEditRecord = [
+          'tool_id' => $toolId,
+          'store_id' => $storeId,
+          'qty_prev' => $qtyPrev,
+          'qty_new' => $qtyNew,
+          'cpu_prev' => $cpuPrev,
+          'cpu_new' => $cpuNew,
+          'user_id' => $user->id,
+        ];
+
+        if (!OpenInvEdit::create($openInvEditRecord)) {
+          DB::rollBack();
+          return Message::sendError("Failed to create opening inventory edit history record");
+        }
+
+        // Update tool record
+        $modelTool = Tool::find($toolId);
+        $modelTool->quantity = $modelTool->quantity - $qtyPrev + $qtyNew;
+        $modelTool->cpu = $cpuNew;
+        if (!$modelTool->save()) {
+          DB::rollBack();
+          return Message::sendError("Quantity/CPU record updation in Tools failed");
+        }
+
+        // Update inventory record
+        $modelInv = Inventory::select('id')
+          ->where('tool_id', $toolId)
+          ->where('store_id', $storeId)
+          ->get();
+
+        if ($modelInv->isEmpty()) {
+          DB::rollBack();
+          return Message::sendError("Inventory record not found");
+        }
+
+        $modelInvUpdate = Inventory::find($modelInv[0]->id);
+        $modelInvUpdate->quantity = $modelInvUpdate->quantity - $qtyPrev + $qtyNew;
+        $modelInvUpdate->user_id = $user->id;
+
+        if (!$modelInvUpdate->save()) {
+          DB::rollBack();
+          return Message::sendError("Failed to update inventory record");
         } else {
-          return Message::sendError("Record update failed");
+          DB::commit();
+          return Message::sendSuccess("Inventory updated successfully", $openInvEditRecord);
         }
       } else {
         return Message::forbiddenRequest();
@@ -946,6 +1339,44 @@ class InventoryController extends Controller
       return Message::sendExceptions($e);
     }
   }
+
+  /**
+   * Opening Inventory of a given Item in a given Store
+   * Request: store_id, tool_id
+   */
+  public function getOpeningInventoryForItemInStore(Request $request)
+  {
+    $user = Auth::user();
+    if (!$user) {
+      return Message::forbiddenRequest();
+    } 
+
+    try {
+      $model = ToolTransactionItem::select(
+        'tool_transactions.id as transaction_id',
+        'tools.tool_name',
+        'tools.tool_description',
+        'tool_transaction_items.quantity',
+        'tool_transaction_items.uom',
+        'tools.cpu',
+      )
+        ->leftJoin('tools', 'tools.id', '=', 'tool_transaction_items.tool_id')
+        ->leftJoin('tool_transactions', 'tool_transactions.id', '=', 'tool_transaction_items.tool_transaction_id')
+        ->where('tool_transactions.store_id', $request->store_id)
+        ->where('tool_transaction_items.tool_id', $request->tool_id)
+        ->where('tool_transactions.transaction_type', "O")
+        ->get();
+
+      if (count($model) > 0) {
+        return Message::sendSuccess("Record found", $model);
+      } else {
+        return Message::sendError("Record not found");
+      }
+    } catch (Exception $e) {
+      return Message::sendExceptions($e);
+    }
+  }
+
 
   /**
    * Inventory available for Indent Items for a given Store
@@ -975,6 +1406,7 @@ class InventoryController extends Controller
           'inventories.tool_id',
           'tools.tool_code',
           'tools.tool_name',
+          'tools.tool_description',
           'inventories.store_id',
           'inventories.quantity',
         )
@@ -1115,6 +1547,7 @@ class InventoryController extends Controller
       'tools.tool_type as toolType',
       'tools.tool_code as toolCode',
       'tools.tool_name as toolName',
+      'tools.tool_description as toolDescription',
       'tools.uom as uom',
     )
       ->leftJoin('tools', 'tools.id', '=', 'inventories.tool_id')
@@ -1126,6 +1559,7 @@ class InventoryController extends Controller
     foreach ($modelStock as $stock) {
       $tool_code = $stock->toolCode;
       $tool_name = $stock->toolName;
+      $tool_description = $stock->toolDescription;
       $uom = $stock->uom;
       $inUseStock = $stock->qtyInUse;
       $spareStock = $stock->stock - $inUseStock;
@@ -1134,6 +1568,7 @@ class InventoryController extends Controller
     return Message::sendSuccess("Record found", [
       'tool_code' => $tool_code,
       'tool_name' => $tool_name,
+      'tool_description' => $tool_description,
       'in_use' => $inUseStock,
       'spare' => $spareStock,
       'uom' => $uom,
@@ -1155,7 +1590,8 @@ class InventoryController extends Controller
         'indents.indent_number',
         'indents.store_id',
         'stores.store_name as indent_from_store',
-        'tools.tool_name'
+        'tools.tool_name',
+        'tools.tool_description ',
       )
         ->leftJoin('indents', 'indent_items.indent_id', '=', 'indents.id')
         ->leftJoin('stores', 'indents.store_id', '=', 'stores.id')
@@ -1184,6 +1620,7 @@ class InventoryController extends Controller
                 'indent_number' => $item->indent_number,
                 'tool_id' => $item->tool_id,
                 'tool_name' => $item->tool_name,
+                'tool_description' => $item->toolDescription,
                 'qty_reqd' => $qty_reqd,
                 'despatch_store' => $stock->despatch_store,
                 'available_qty' => $stock->available_qty,
@@ -1321,6 +1758,7 @@ class InventoryController extends Controller
         'inventories.tool_id',
         'tools.tool_code',
         'tools.tool_name',
+        'tools.tool_description',
         'tools.tool_category_id',
         'inventories.store_id',
         'stores.store_name',
@@ -1516,6 +1954,7 @@ class InventoryController extends Controller
         'certificates.tool_id',
         'tools.tool_code',
         'tools.tool_name',
+        'tools.tool_description',
         'certificates.file_name',
         'certificates.file_path',
         'certificates.issued_date',

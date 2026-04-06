@@ -13,8 +13,6 @@ class IndentItemResource extends JsonResource
             'id'                => $this->id,
             'indent_id'         => $this->indent_id,
             'tool_category_id'  => $this->tool_category_id,
-            'tool_id'           => $this->tool_id,
-            'tool_code'         => $this->tool_code,
             'tool_name'         => $this->tool_name,
             'quantity'          => $this->quantity,
             'qty_issued'        => $this->qty_issued,

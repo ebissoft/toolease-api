@@ -14,8 +14,8 @@ class ToolCatRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'category_code' => 'required|string|min:3|max:3|unique:tool_categories,category_code,',
             'category_name' => 'required|string|max:255',
+            'tooltype_id' => 'required',
         ];
     }
 }

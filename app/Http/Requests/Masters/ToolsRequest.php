@@ -19,6 +19,7 @@ class ToolsRequest extends FormRequest
         return [
             'tool_type'         => 'required|string|max:10',
             'tool_name'         => 'required|string|max:255',
+            'tool_tag'          => 'max:100',
             'tool_description'  => 'nullable|string|max:1000',
             'tool_category_id'  => 'required|integer|exists:tool_categories,id',
             'uom'               => 'required|string|max:10',
